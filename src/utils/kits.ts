@@ -7,13 +7,13 @@ export interface KitPalette {
 }
 
 export const KIT_PALETTES: KitPalette[] = [
-  { id: 'emerald', label: 'Pitch Green', hex: '#0f7a4d', soft: '#e6f5ee', text: '#ffffff' },
-  { id: 'orange', label: 'Neon Bibs', hex: '#e86a24', soft: '#fff0e6', text: '#ffffff' },
-  { id: 'sky', label: 'Sky Blue', hex: '#1d78b8', soft: '#e8f4fc', text: '#ffffff' },
-  { id: 'plum', label: 'Royal Plum', hex: '#7c3f91', soft: '#f4ecf8', text: '#ffffff' },
-  { id: 'gold', label: 'Gold Bibs', hex: '#d49a1a', soft: '#fdf6e2', text: '#17231c' },
-  { id: 'crimson', label: 'Crimson', hex: '#c7383e', soft: '#fcebec', text: '#ffffff' },
-  { id: 'slate', label: 'Obsidian', hex: '#28363e', soft: '#eceff1', text: '#ffffff' },
+  { id: 'emerald', label: 'Turf Emerald', hex: '#12b872', soft: '#0f2d23', text: '#ffffff' },
+  { id: 'orange', label: 'Neon Bibs', hex: '#ff6b2b', soft: '#331d14', text: '#ffffff' },
+  { id: 'sky', label: 'Electric Blue', hex: '#1da1f2', soft: '#102638', text: '#ffffff' },
+  { id: 'plum', label: 'Royal Violet', hex: '#a855f7', soft: '#261736', text: '#ffffff' },
+  { id: 'gold', label: 'Volt Gold', hex: '#facc15', soft: '#2e2910', text: '#0b1117' },
+  { id: 'crimson', label: 'Strike Red', hex: '#f43f5e', soft: '#33131c', text: '#ffffff' },
+  { id: 'white', label: 'Away White', hex: '#e2e8f0', soft: '#232d38', text: '#0b1117' },
 ]
 
 export function getKitPalette(colorId?: string, fallbackIndex = 0): KitPalette {

@@ -78,26 +78,26 @@ export function downloadTeamSheetPng(
   ctx.scale(scale, scale)
 
   // Background
-  ctx.fillStyle = '#f4f6ef'
+  ctx.fillStyle = '#0b1117'
   ctx.fillRect(0, 0, width, height)
 
   // Header Banner
-  ctx.fillStyle = '#155b3d'
+  ctx.fillStyle = '#121c26'
   ctx.fillRect(0, 0, width, headerHeight)
 
-  // Accent lime bar
-  ctx.fillStyle = '#d8f56b'
+  // Electric volt bar
+  ctx.fillStyle = '#d4ff28'
   ctx.fillRect(0, headerHeight - 5, width, 5)
 
-  ctx.fillStyle = '#d8f56b'
+  ctx.fillStyle = '#d4ff28'
   ctx.font = '700 12px "DM Sans", sans-serif'
   ctx.fillText('KICKSPLIT · MATCH DAY TEAM SHEET', padX, 38)
 
-  ctx.fillStyle = '#ffffff'
+  ctx.fillStyle = '#f3f7fa'
   ctx.font = '700 28px "Space Grotesk", sans-serif'
   ctx.fillText((matchName?.trim() || 'Match Teams').slice(0, 36), padX, 74)
 
-  ctx.fillStyle = '#b4d2b4'
+  ctx.fillStyle = '#93a7b8'
   ctx.font = '500 13px "DM Sans", sans-serif'
   const metaParts = [
     matchDate || new Date().toLocaleDateString(),
@@ -115,20 +115,20 @@ export function downloadTeamSheetPng(
     const y = headerHeight + 24 + row * (cardHeight + gap)
     const accent = getKitPalette(team.color, index).hex
 
-    ctx.fillStyle = '#fbfcf8'
+    ctx.fillStyle = '#131d27'
     ctx.fillRect(x, y, cardWidth, cardHeight)
-    ctx.strokeStyle = '#dfe5dc'
+    ctx.strokeStyle = '#253545'
     ctx.lineWidth = 1
     ctx.strokeRect(x, y, cardWidth, cardHeight)
 
     ctx.fillStyle = accent
     ctx.fillRect(x, y, cardWidth, 5)
 
-    ctx.fillStyle = '#17231c'
+    ctx.fillStyle = '#f3f7fa'
     ctx.font = '700 19px "Space Grotesk", sans-serif'
     ctx.fillText(team.name.slice(0, 20), x + 18, y + 36)
 
-    ctx.fillStyle = '#69766d'
+    ctx.fillStyle = '#93a7b8'
     ctx.font = '600 12px "DM Sans", sans-serif'
     ctx.fillText(
       `${team.players.length} players · avg ${stats.teamAverages[index].toFixed(1)}`,
@@ -136,7 +136,7 @@ export function downloadTeamSheetPng(
       y + 56,
     )
 
-    ctx.strokeStyle = '#e6ece3'
+    ctx.strokeStyle = '#233240'
     ctx.beginPath()
     ctx.moveTo(x + 18, y + 68)
     ctx.lineTo(x + cardWidth - 18, y + 68)
@@ -146,18 +146,18 @@ export function downloadTeamSheetPng(
       const py = y + 94 + pIdx * rowLineHeight
       const isCaptain = player.id === captainId || team.captainId === player.id
 
-      ctx.fillStyle = '#9aa69c'
+      ctx.fillStyle = '#687d90'
       ctx.font = '600 12px "Space Grotesk", sans-serif'
       ctx.fillText(String(pIdx + 1).padStart(2, '0'), x + 18, py)
 
-      ctx.fillStyle = '#17231c'
+      ctx.fillStyle = isCaptain ? '#d4ff28' : '#f3f7fa'
       ctx.font = isCaptain ? '700 14px "DM Sans", sans-serif' : '500 14px "DM Sans", sans-serif'
       const posLabel = player.preferredPosition ? ` [${player.preferredPosition}]` : ''
       const capLabel = isCaptain ? ' ★' : ''
       ctx.fillText(`${player.name}${posLabel}${capLabel}`.slice(0, 26), x + 44, py)
 
-      ctx.fillStyle = '#155b3d'
-      ctx.font = '600 12px "DM Sans", sans-serif'
+      ctx.fillStyle = '#12b872'
+      ctx.font = '700 12px "DM Sans", sans-serif'
       ctx.textAlign = 'right'
       ctx.fillText(ratingValue(player).toFixed(1), x + cardWidth - 18, py)
       ctx.textAlign = 'left'
@@ -166,9 +166,9 @@ export function downloadTeamSheetPng(
 
   if (result.unassigned.length > 0) {
     const sy = headerHeight + 24 + rows * cardHeight + (rows - 1) * gap + 16
-    ctx.fillStyle = '#faeee5'
+    ctx.fillStyle = '#261b17'
     ctx.fillRect(padX, sy, width - padX * 2, 46)
-    ctx.fillStyle = '#9d5b38'
+    ctx.fillStyle = '#ff9868'
     ctx.font = '700 12px "DM Sans", sans-serif'
     ctx.fillText(
       `Subs / Unassigned: ${result.unassigned.map((p) => p.name).join(', ')}`.slice(0, 95),
@@ -177,7 +177,7 @@ export function downloadTeamSheetPng(
     )
   }
 
-  ctx.fillStyle = '#69766d'
+  ctx.fillStyle = '#738799'
   ctx.font = '500 11px "DM Sans", sans-serif'
   ctx.fillText('Generated with KickSplit', padX, height - 18)
 

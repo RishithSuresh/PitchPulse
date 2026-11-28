@@ -2,8 +2,9 @@
 
 :root {
   font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
-  color: #122019;
-  background: #edf2ee;
+  color: #f3f7fa;
+  background: #0b1117;
+  color-scheme: dark;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -33,6 +34,6 @@ button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 3px solid #b8f23b;
+  outline: 2px solid #d4ff28;
   outline-offset: 2px;
 }
