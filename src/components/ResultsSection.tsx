@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import type { CaptainMode, GeneratedResult, Player } from '../types'
+import { getKitPalette } from '../utils/kits'
 import { computeBalanceStats, normalizePosition, ratingValue } from '../utils/randomize'
 import { downloadTeamSheetPng, formatTeamsText } from '../utils/share'
 import { encodeSharePayload } from '../utils/storage'
+import { PitchView } from './PitchView'
 
 interface SwapTarget {
   zone: 'team' | 'bench'
@@ -35,11 +37,13 @@ export function ResultsSection({
   onReroll,
   onStartTimer,
 }: ResultsSectionProps) {
+  const [viewMode, setViewMode] = useState<'cards' | 'pitch'>('cards')
   const [copiedText, setCopiedText] = useState(false)
   const [copiedLink, setCopiedLink] = useState(false)
   const [includeRatings, setIncludeRatings] = useState(false)
   const [swapMode, setSwapMode] = useState(false)
   const [selectedSlot, setSelectedSlot] = useState<SwapTarget | null>(null)
+  const [coinWinner, setCoinWinner] = useState<string | null>(null)
 
   const stats = useMemo(() => computeBalanceStats(result), [result])
 
@@ -49,16 +53,23 @@ export function ResultsSection({
   )
   const captain = players.find((p) => p.id === captainId)
 
-  const handleCopyText = async () => {
-    const text = formatTeamsText(result, {
+  const buildShareText = () =>
+    formatTeamsText(result, {
       matchName,
       matchDate,
       captainId,
       includeRatings,
     })
-    await navigator.clipboard.writeText(text)
+
+  const handleCopyText = async () => {
+    await navigator.clipboard.writeText(buildShareText())
     setCopiedText(true)
     window.setTimeout(() => setCopiedText(false), 1600)
+  }
+
+  const handleWhatsAppShare = () => {
+    const url = `https://wa.me/?text=${encodeURIComponent(buildShareText())}`
+    window.open(url, '_blank', 'noopener,noreferrer')
   }
 
   const handleCopyShareLink = async () => {
@@ -76,20 +87,20 @@ export function ResultsSection({
 
   const handleNativeShare = async () => {
     if (!navigator.share) return
-    const text = formatTeamsText(result, {
-      matchName,
-      matchDate,
-      captainId,
-      includeRatings,
-    })
     try {
       await navigator.share({
         title: matchName || 'KickSplit Match Teams',
-        text,
+        text: buildShareText(),
       })
     } catch {
       // User cancelled native share sheet
     }
+  }
+
+  const handleFlipCoin = () => {
+    if (result.teams.length === 0) return
+    const winner = result.teams[Math.floor(Math.random() * result.teams.length)]
+    setCoinWinner(`${winner.name} wins kickoff`)
   }
 
   const handlePlayerClick = (target: SwapTarget) => {
@@ -132,14 +143,14 @@ export function ResultsSection({
     setSelectedSlot(null)
   }
 
-  const totalAssigned = assignedPlayers.length
+  const maxAvg = Math.max(1, ...stats.teamAverages)
 
   return (
-    <section className="results">
+    <section className="results" id="match-results">
       <div className="results-heading">
         <div>
-          <div className="eyebrow">MATCH TEAMS / GENERATED</div>
-          <h2>{matchName || 'Your teams are ready'}</h2>
+          <div className="eyebrow">MATCH LINEUP / READY TO PLAY</div>
+          <h2>{matchName || 'Your Match Teams'}</h2>
           {matchDate && <p className="result-date">Scheduled for {matchDate}</p>}
           {captainMode !== 'per-team' && captain && (
             <p className="captain-result">
@@ -148,6 +159,22 @@ export function ResultsSection({
           )}
         </div>
         <div className="result-actions">
+          <div className="view-switch" role="group" aria-label="Results view mode">
+            <button
+              type="button"
+              className={viewMode === 'cards' ? 'active' : ''}
+              onClick={() => setViewMode('cards')}
+            >
+              Cards
+            </button>
+            <button
+              type="button"
+              className={viewMode === 'pitch' ? 'active' : ''}
+              onClick={() => setViewMode('pitch')}
+            >
+              Pitch View
+            </button>
+          </div>
           <button
             type="button"
             className={swapMode ? 'active-action' : ''}
@@ -156,10 +183,16 @@ export function ResultsSection({
               setSelectedSlot(null)
             }}
           >
-            {swapMode ? 'Done swapping' : '⇄ Swap players'}
+            {swapMode ? 'Done swapping' : '⇄ Swap'}
           </button>
           <button type="button" onClick={onReroll}>
             ↻ Re-roll
+          </button>
+          <button type="button" onClick={handleFlipCoin}>
+            🪙 {coinWinner ?? 'Coin toss'}
+          </button>
+          <button type="button" className="whatsapp-btn" onClick={handleWhatsAppShare}>
+            WhatsApp
           </button>
           <button type="button" onClick={handleCopyText}>
             {copiedText ? 'Copied!' : 'Copy text'}
@@ -184,7 +217,7 @@ export function ResultsSection({
             Print
           </button>
           <button type="button" className="timer-launch-btn" onClick={onStartTimer}>
-            Kick off timer →
+            Kick off match →
           </button>
         </div>
       </div>
@@ -210,105 +243,155 @@ export function ResultsSection({
       {swapMode && (
         <div className="swap-banner" role="status">
           {selectedSlot
-            ? 'Now tap a second player (on any team or the subs bench) to swap places.'
+            ? 'Now tap a second player (on any team, pitch, or subs bench) to swap places.'
             : 'Swap mode active: tap any player to select them.'}
         </div>
       )}
 
-      <div className="summary-bar">
-        <span>
-          <strong>{totalAssigned}</strong> assigned
-        </span>
-        <span>
-          <strong>{result.teams.length}</strong> teams
-        </span>
-        <span>
-          Fairness{' '}
-          <strong className={stats.fairnessScore >= 85 ? 'fair-good' : 'fair-warn'}>
-            {stats.fairnessScore}%
-          </strong>{' '}
-          (avg spread {stats.avgSpread.toFixed(2)})
-        </span>
-        <label className="copy-rating-toggle">
-          <input
-            type="checkbox"
-            checked={includeRatings}
-            onChange={(e) => setIncludeRatings(e.target.checked)}
+      <div className="fairness-card">
+        <div className="fairness-top">
+          <div>
+            <span className="step">BALANCE METER</span>
+            <strong>
+              {stats.fairnessScore}% Fair Match · Spread {stats.avgSpread.toFixed(2)} pts
+            </strong>
+          </div>
+          <div className="fairness-right">
+            <label className="copy-rating-toggle">
+              <input
+                type="checkbox"
+                checked={includeRatings}
+                onChange={(e) => setIncludeRatings(e.target.checked)}
+              />
+              Include ratings in text
+            </label>
+            <span className="assigned-status">
+              {assignedPlayers.length} assigned
+              {result.unassigned.length ? ` · ${result.unassigned.length} subs` : ''}
+            </span>
+          </div>
+        </div>
+        <div className="fairness-track" aria-hidden="true">
+          <div
+            className="fairness-fill"
+            style={{ width: `${stats.fairnessScore}%` }}
           />
-          Include ratings in copy
-        </label>
-        <span className="assigned-status">
-          {result.unassigned.length
-            ? `${result.unassigned.length} on bench`
-            : 'All players assigned'}
-        </span>
+        </div>
+        <div className="team-strength-bars">
+          {result.teams.map((t, idx) => {
+            const kit = getKitPalette(t.color, idx)
+            const avg = stats.teamAverages[idx] ?? 0
+            return (
+              <div className="strength-item" key={t.id}>
+                <span className="strength-label">
+                  <span className="kit-dot" style={{ background: kit.hex }} />
+                  {t.name}
+                </span>
+                <div className="strength-bar-bg">
+                  <div
+                    className="strength-bar-fill"
+                    style={{
+                      width: `${Math.round((avg / Math.max(10, maxAvg)) * 100)}%`,
+                      background: kit.hex,
+                    }}
+                  />
+                </div>
+                <strong>{avg.toFixed(1)}</strong>
+              </div>
+            )
+          })}
+        </div>
       </div>
 
-      <div className="team-grid">
-        {result.teams.map((team, index) => {
-          const avg = stats.teamAverages[index] ?? 0
-          const posCounts = stats.positionCounts[index]
-          const posTags = posCounts
-            ? (Object.entries(posCounts) as Array<[string, number]>)
-                .filter(([, count]) => count > 0)
-                .map(([pos, count]) => `${count} ${pos}`)
-                .join(' · ')
-            : ''
-          return (
-            <article className={`team-card team-${index % 6}`} key={team.id}>
-              <div className="team-card-heading">
-                <span className="team-index">{String(index + 1).padStart(2, '0')}</span>
-                <div className="team-card-title">
-                  <h3>{team.name}</h3>
-                  <span>
-                    {team.players.length} players · avg {avg.toFixed(1)}
+      {viewMode === 'pitch' ? (
+        <PitchView
+          teams={result.teams}
+          captainId={captainId}
+          swapMode={swapMode}
+          selectedSlot={selectedSlot}
+          onPlayerClick={handlePlayerClick}
+        />
+      ) : (
+        <div className="team-grid">
+          {result.teams.map((team, index) => {
+            const kit = getKitPalette(team.color, index)
+            const avg = stats.teamAverages[index] ?? 0
+            const posCounts = stats.positionCounts[index]
+            const posTags = posCounts
+              ? (Object.entries(posCounts) as Array<[string, number]>)
+                  .filter(([, count]) => count > 0)
+                  .map(([pos, count]) => `${count} ${pos}`)
+                  .join(' · ')
+              : ''
+            return (
+              <article
+                className="team-card"
+                key={team.id}
+                style={{ borderTopColor: kit.hex }}
+              >
+                <div className="team-card-heading">
+                  <span
+                    className="team-kit-pill"
+                    style={{ background: kit.hex, color: kit.text }}
+                  >
+                    {String(index + 1).padStart(2, '0')}
                   </span>
-                  {posTags && <small className="team-pos-tags">{posTags}</small>}
+                  <div className="team-card-title">
+                    <h3>{team.name}</h3>
+                    <span>
+                      {team.players.length} players · avg {avg.toFixed(1)}
+                    </span>
+                    {posTags && <small className="team-pos-tags">{posTags}</small>}
+                  </div>
                 </div>
-              </div>
-              <ol>
-                {team.players.map((item, pIdx) => {
-                  const isCaptain =
-                    item.id === captainId || team.captainId === item.id
-                  const pos = normalizePosition(item.preferredPosition)
-                  const isSelected =
-                    selectedSlot?.zone === 'team' &&
-                    selectedSlot.teamIndex === index &&
-                    selectedSlot.playerIndex === pIdx
-                  return (
-                    <li
-                      key={item.id}
-                      className={`${isCaptain ? 'captain-player' : ''} ${
-                        swapMode ? 'swappable' : ''
-                      } ${isSelected ? 'swap-selected' : ''}`}
-                      onClick={() =>
-                        handlePlayerClick({
-                          zone: 'team',
-                          teamIndex: index,
-                          playerIndex: pIdx,
-                        })
-                      }
-                    >
-                      <span className="result-player-name">{item.name}</span>
-                      <span className="result-player-meta">
-                        {pos && (
-                          <span className={`pos-badge pos-${pos.toLowerCase()}`}>{pos}</span>
-                        )}
-                        <span className="result-rating">{ratingValue(item).toFixed(1)}</span>
-                        {isCaptain && <span className="captain-badge">CAPTAIN</span>}
-                      </span>
-                    </li>
-                  )
-                })}
-              </ol>
-            </article>
-          )
-        })}
-      </div>
+                <ol>
+                  {team.players.map((item, pIdx) => {
+                    const isCaptain =
+                      item.id === captainId || team.captainId === item.id
+                    const pos = normalizePosition(item.preferredPosition)
+                    const isSelected =
+                      selectedSlot?.zone === 'team' &&
+                      selectedSlot.teamIndex === index &&
+                      selectedSlot.playerIndex === pIdx
+                    return (
+                      <li
+                        key={item.id}
+                        className={`${isCaptain ? 'captain-player' : ''} ${
+                          swapMode ? 'swappable' : ''
+                        } ${isSelected ? 'swap-selected' : ''}`}
+                        onClick={() =>
+                          handlePlayerClick({
+                            zone: 'team',
+                            teamIndex: index,
+                            playerIndex: pIdx,
+                          })
+                        }
+                      >
+                        <span className="result-player-name">{item.name}</span>
+                        <span className="result-player-meta">
+                          {pos && (
+                            <span className={`pos-badge pos-${pos.toLowerCase()}`}>
+                              {pos}
+                            </span>
+                          )}
+                          <span className="result-rating">
+                            {ratingValue(item).toFixed(1)}
+                          </span>
+                          {isCaptain && <span className="captain-badge">CAPTAIN</span>}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ol>
+              </article>
+            )
+          })}
+        </div>
+      )}
 
       {result.unassigned.length > 0 && (
         <div className="unassigned">
-          <strong>Subs / Unassigned ({result.unassigned.length}):</strong>
+          <strong>Subs Bench ({result.unassigned.length}):</strong>
           {result.unassigned.map((p, idx) => {
             const isSelected =
               selectedSlot?.zone === 'bench' && selectedSlot.playerIndex === idx

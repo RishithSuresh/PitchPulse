@@ -11,22 +11,26 @@ const CATEGORIES = [
   { label: 'Elite', min: 8, cls: 'category-elite' },
 ]
 
-const POSITIONS: Array<Position | ''> = ['', 'GK', 'DEF', 'MID', 'FWD']
+const POS_CYCLE: Array<Position | null> = [null, 'GK', 'DEF', 'MID', 'FWD']
 
 const categoryFor = (rating: number) =>
   [...CATEGORIES].reverse().find((item) => rating >= item.min) ?? CATEGORIES[0]
 
-const SAMPLE_PLAYERS: Array<{ name: string; rating: number; pos: Position }> = [
-  { name: 'Marcus', rating: 8.4, pos: 'GK' },
-  { name: 'Devon', rating: 7.9, pos: 'GK' },
-  { name: 'Liam', rating: 7.6, pos: 'DEF' },
-  { name: 'Mateo', rating: 6.8, pos: 'DEF' },
-  { name: 'Noah', rating: 8.1, pos: 'DEF' },
-  { name: 'Tariq', rating: 6.5, pos: 'MID' },
-  { name: 'Kenji', rating: 8.8, pos: 'MID' },
-  { name: 'Lucas', rating: 7.2, pos: 'MID' },
+const DEMO_POOL: Array<{ name: string; rating: number; pos: Position }> = [
+  { name: 'Marcus', rating: 8.5, pos: 'GK' },
+  { name: 'Devon', rating: 8.0, pos: 'GK' },
+  { name: 'Liam', rating: 7.5, pos: 'DEF' },
+  { name: 'Mateo', rating: 7.0, pos: 'DEF' },
+  { name: 'Noah', rating: 8.0, pos: 'DEF' },
+  { name: 'Ethan', rating: 6.5, pos: 'DEF' },
+  { name: 'Tariq', rating: 7.0, pos: 'MID' },
+  { name: 'Kenji', rating: 9.0, pos: 'MID' },
+  { name: 'Lucas', rating: 7.5, pos: 'MID' },
+  { name: 'Hugo', rating: 6.5, pos: 'MID' },
   { name: 'Soren', rating: 9.0, pos: 'FWD' },
-  { name: 'Caleb', rating: 6.1, pos: 'FWD' },
+  { name: 'Caleb', rating: 6.0, pos: 'FWD' },
+  { name: 'Rico', rating: 8.0, pos: 'FWD' },
+  { name: 'Zane', rating: 7.5, pos: 'FWD' },
 ]
 
 interface RosterPanelProps {
@@ -54,6 +58,7 @@ export function RosterPanel({
 }: RosterPanelProps) {
   const [name, setName] = useState('')
   const [bulk, setBulk] = useState('')
+  const [showBulk, setShowBulk] = useState(false)
   const [query, setQuery] = useState('')
   const [sortBy, setSortBy] = useState<SortMode>('order')
   const [squadName, setSquadName] = useState('')
@@ -69,6 +74,7 @@ export function RosterPanel({
           id: crypto.randomUUID(),
           name: item.name,
           rating: item.rating,
+          active: true,
           skillRating: null,
           preferredPosition: item.preferredPosition,
         })),
@@ -81,18 +87,25 @@ export function RosterPanel({
     }
   }
 
-  const loadSample = () => {
+  const loadDemo = (count: number) => {
+    const slice = DEMO_POOL.slice(0, count)
     onSetPlayers(() =>
-      SAMPLE_PLAYERS.map((s) => ({
+      slice.map((s) => ({
         id: crypto.randomUUID(),
         name: s.name,
         rating: s.rating,
+        active: true,
         skillRating: null,
         preferredPosition: s.pos,
       })),
     )
-    onSetMessage('Loaded 10-player sample squad.')
+    onSetMessage(`Loaded ${slice.length}-player demo squad.`)
   }
+
+  const activePlayers = useMemo(
+    () => players.filter((p) => p.active !== false),
+    [players],
+  )
 
   const visible = useMemo(() => {
     const filtered = players.filter((item) =>
@@ -114,23 +127,24 @@ export function RosterPanel({
     })
   }, [players, query, sortBy])
 
-  const average = players.length
-    ? players.reduce((total, item) => total + ratingValue(item), 0) / players.length
+  const average = activePlayers.length
+    ? activePlayers.reduce((total, item) => total + ratingValue(item), 0) /
+      activePlayers.length
     : 0
 
   const tierCounts = useMemo(() => {
     const counts = new Map<string, number>()
     CATEGORIES.forEach((c) => counts.set(c.label, 0))
-    players.forEach((p) => {
+    activePlayers.forEach((p) => {
       const cat = categoryFor(ratingValue(p)).label
       counts.set(cat, (counts.get(cat) ?? 0) + 1)
     })
     return counts
-  }, [players])
+  }, [activePlayers])
 
   const posSummary = useMemo(() => {
     const counts: Record<Position, number> = { GK: 0, DEF: 0, MID: 0, FWD: 0 }
-    players.forEach((p) => {
+    activePlayers.forEach((p) => {
       const pos = normalizePosition(p.preferredPosition)
       if (pos) counts[pos] += 1
     })
@@ -138,7 +152,7 @@ export function RosterPanel({
       .filter(([, count]) => count > 0)
       .map(([pos, count]) => `${count} ${pos}`)
       .join(' · ')
-  }, [players])
+  }, [activePlayers])
 
   const handleSaveSquad = (e: FormEvent) => {
     e.preventDefault()
@@ -148,22 +162,63 @@ export function RosterPanel({
     setSquadName('')
   }
 
+  const cyclePosition = (playerId: string, currentPos?: string | null) => {
+    const norm = normalizePosition(currentPos)
+    const idx = POS_CYCLE.indexOf(norm)
+    const nextPos = POS_CYCLE[(idx + 1) % POS_CYCLE.length]
+    onSetPlayers((current) =>
+      current.map((entry) =>
+        entry.id === playerId ? { ...entry, preferredPosition: nextPos } : entry,
+      ),
+    )
+  }
+
+  const nudgeRating = (playerId: string, delta: number) => {
+    onSetPlayers((current) =>
+      current.map((entry) =>
+        entry.id === playerId
+          ? {
+              ...entry,
+              rating: Math.max(
+                0,
+                Math.min(10, Math.round((ratingValue(entry) + delta) * 10) / 10),
+              ),
+            }
+          : entry,
+      ),
+    )
+  }
+
+  const toggleAllActive = () => {
+    const allIn = activePlayers.length === players.length
+    onSetPlayers((current) => current.map((p) => ({ ...p, active: !allIn })))
+  }
+
   return (
     <section className="panel roster-panel">
       <div className="panel-heading">
         <div>
-          <span className="step">01</span>
+          <span className="step">01 · SQUAD ROLL CALL</span>
           <h2>Players</h2>
         </div>
         <div className="panel-heading-actions">
           <button
             type="button"
-            className="pill-toggle"
+            className={`pill-toggle ${showBulk ? 'active' : ''}`}
+            onClick={() => setShowBulk((v) => !v)}
+          >
+            Paste list
+          </button>
+          <button
+            type="button"
+            className={`pill-toggle ${showSquads ? 'active' : ''}`}
             onClick={() => setShowSquads((v) => !v)}
           >
-            Squads {squads.length > 0 ? `(${squads.length})` : ''}
+            Saved squads {squads.length > 0 ? `(${squads.length})` : ''}
           </button>
-          <span className="count-pill">{players.length} players</span>
+          <span className="count-pill">
+            {activePlayers.length}/{players.length} in
+          </span>
         </div>
       </div>
 
@@ -174,7 +229,7 @@ export function RosterPanel({
               aria-label="Squad name"
               value={squadName}
               onChange={(e) => setSquadName(e.target.value)}
-              placeholder="Save current roster as squad..."
+              placeholder="Save roster as group (e.g. Thursday 5v5)..."
             />
             <button
               type="submit"
@@ -186,7 +241,7 @@ export function RosterPanel({
           </form>
           {squads.length === 0 ? (
             <p className="squad-empty">
-              No saved squads yet. Add players and save your regular group for one-tap reuse.
+              No saved squads yet. Save your regular group for instant weekly roll call.
             </p>
           ) : (
             <div className="squad-list">
@@ -230,31 +285,34 @@ export function RosterPanel({
           aria-label="Player name"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          placeholder="Add player (e.g. Alex 8.5 GK)"
+          placeholder="Quick add: e.g. Alex 8.5 GK"
         />
         <button type="submit" className="primary-small">
-          Add player <span>+</span>
+          Add <span>+</span>
         </button>
       </form>
 
-      <div className="bulk-row">
-        <textarea
-          aria-label="Bulk player names"
-          value={bulk}
-          onChange={(event) => setBulk(event.target.value)}
-          placeholder="Paste roster (names, or '1. Alex 8.5 GK', comma/line separated)"
-        />
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={() => {
-            addNames(bulk)
-            setBulk('')
-          }}
-        >
-          Add list
-        </button>
-      </div>
+      {showBulk && (
+        <div className="bulk-row">
+          <textarea
+            aria-label="Bulk player names"
+            value={bulk}
+            onChange={(event) => setBulk(event.target.value)}
+            placeholder="Paste WhatsApp list (e.g. '1. Alex 8.5 GK', comma or newline separated)"
+          />
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => {
+              addNames(bulk)
+              setBulk('')
+              setShowBulk(false)
+            }}
+          >
+            Import list
+          </button>
+        </div>
+      )}
 
       {message && (
         <p className="status" aria-live="polite">
@@ -266,11 +324,11 @@ export function RosterPanel({
         <div className="roster-insights">
           <div>
             <strong>{average.toFixed(1)}</strong>
-            <span>avg points</span>
+            <span>avg skill</span>
           </div>
           <div>
-            <strong>{players.length}</strong>
-            <span>ready</span>
+            <strong>{activePlayers.length}</strong>
+            <span>playing</span>
           </div>
           {posSummary && (
             <div className="pos-summary">
@@ -278,7 +336,7 @@ export function RosterPanel({
               <span>{posSummary}</span>
             </div>
           )}
-          <div className="category-dots" title="Player rating tiers">
+          <div className="category-dots" title="Skill tier breakdown (active players)">
             {CATEGORIES.map((cat) => {
               const count = tierCounts.get(cat.label) ?? 0
               if (count === 0) return null
@@ -296,53 +354,82 @@ export function RosterPanel({
         </div>
       )}
 
-      {players.length > 3 && (
+      {players.length > 2 && (
         <div className="roster-controls">
           <div className="roster-search">
             <input
               aria-label="Search roster"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search roster"
+              placeholder="Filter players..."
             />
             <span>
               {visible.length}/{players.length}
             </span>
           </div>
+          <button type="button" className="pill-toggle" onClick={toggleAllActive}>
+            {activePlayers.length === players.length ? 'All out' : 'All in'}
+          </button>
           <select
             aria-label="Sort roster"
             className="roster-sort"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortMode)}
           >
-            <option value="order">Sort: Added</option>
-            <option value="rating-desc">Sort: Points ↓</option>
-            <option value="position">Sort: Position</option>
-            <option value="name">Sort: A–Z</option>
+            <option value="order">Added</option>
+            <option value="rating-desc">Rating ↓</option>
+            <option value="position">Position</option>
+            <option value="name">A–Z</option>
           </select>
         </div>
       )}
 
       {players.length === 0 ? (
         <div className="empty-roster">
-          <span>⚽</span>
-          <strong>No players on the pitch yet</strong>
-          <p>Paste a WhatsApp list above or start with a sample 10-player squad.</p>
-          <button type="button" className="secondary-button sample-btn" onClick={loadSample}>
-            Load sample 10-player squad
-          </button>
+          <div className="empty-pitch-icon">⚽</div>
+          <strong>Your match roster is empty</strong>
+          <p>
+            Add players above, paste a group chat list, or load a ready-to-play demo squad:
+          </p>
+          <div className="empty-demo-buttons">
+            <button type="button" className="primary-small" onClick={() => loadDemo(10)}>
+              Load 5v5 Squad (10)
+            </button>
+            <button type="button" className="secondary-button" onClick={() => loadDemo(14)}>
+              Load 7v7 Squad (14)
+            </button>
+          </div>
         </div>
       ) : (
         <>
           <div className="roster-list">
             {visible.map((item) => {
-              const cat = categoryFor(ratingValue(item))
-              const pos = normalizePosition(item.preferredPosition) ?? ''
+              const isActive = item.active !== false
+              const val = ratingValue(item)
+              const cat = categoryFor(val)
+              const pos = normalizePosition(item.preferredPosition)
               return (
-                <div className="player-row" key={item.id}>
-                  <span className="player-number">
-                    {String(players.indexOf(item) + 1).padStart(2, '0')}
-                  </span>
+                <div
+                  className={`player-row ${isActive ? '' : 'is-out'}`}
+                  key={item.id}
+                >
+                  <button
+                    type="button"
+                    className={`attendance-pill ${isActive ? 'in' : 'out'}`}
+                    onClick={() =>
+                      onSetPlayers((current) =>
+                        current.map((entry) =>
+                          entry.id === item.id
+                            ? { ...entry, active: entry.active === false }
+                            : entry,
+                        ),
+                      )
+                    }
+                    title={isActive ? 'Playing today (tap to mark out)' : 'Sitting out (tap to mark in)'}
+                  >
+                    {isActive ? 'IN' : 'OUT'}
+                  </button>
+
                   <input
                     className="player-name-input"
                     aria-label={`Edit ${item.name}`}
@@ -355,31 +442,24 @@ export function RosterPanel({
                       )
                     }
                   />
-                  <select
-                    aria-label={`Position for ${item.name}`}
-                    className={`pos-select ${pos ? `pos-${pos.toLowerCase()}` : ''}`}
-                    value={pos}
-                    onChange={(event) =>
-                      onSetPlayers((current) =>
-                        current.map((entry) =>
-                          entry.id === item.id
-                            ? {
-                                ...entry,
-                                preferredPosition: (event.target.value || null) as Position | null,
-                              }
-                            : entry,
-                        ),
-                      )
-                    }
+
+                  <button
+                    type="button"
+                    className={`pos-chip ${pos ? `pos-${pos.toLowerCase()}` : ''}`}
+                    onClick={() => cyclePosition(item.id, item.preferredPosition)}
+                    title="Tap to cycle position (GK / DEF / MID / FWD)"
                   >
-                    {POSITIONS.map((p) => (
-                      <option key={p || 'none'} value={p}>
-                        {p || 'POS'}
-                      </option>
-                    ))}
-                  </select>
-                  <label className="player-rating">
-                    <span title={cat.label}>{cat.label}</span>
+                    {pos || 'POS'}
+                  </button>
+
+                  <div className="rating-stepper" title={`${cat.label} (${val.toFixed(1)})`}>
+                    <button
+                      type="button"
+                      aria-label={`Decrease rating for ${item.name}`}
+                      onClick={() => nudgeRating(item.id, -0.5)}
+                    >
+                      −
+                    </button>
                     <input
                       aria-label={`Points for ${item.name}`}
                       type="number"
@@ -403,7 +483,15 @@ export function RosterPanel({
                         )
                       }
                     />
-                  </label>
+                    <button
+                      type="button"
+                      aria-label={`Increase rating for ${item.name}`}
+                      onClick={() => nudgeRating(item.id, 0.5)}
+                    >
+                      +
+                    </button>
+                  </div>
+
                   <button
                     type="button"
                     className="remove-button"

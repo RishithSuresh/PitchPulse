@@ -1,4 +1,5 @@
 import type { GeneratedResult } from '../types'
+import { getKitPalette } from './kits'
 import { computeBalanceStats, ratingValue } from './randomize'
 
 export interface ShareTextOptions {
@@ -7,8 +8,6 @@ export interface ShareTextOptions {
   captainId?: string
   includeRatings?: boolean
 }
-
-const TEAM_COLORS = ['#155b3d', '#c46a2c', '#2e6f95', '#7b4e86', '#46685b', '#a84448']
 
 export function formatTeamsText(
   result: GeneratedResult,
@@ -114,7 +113,7 @@ export function downloadTeamSheetPng(
     const row = Math.floor(index / cols)
     const x = padX + col * (cardWidth + gap)
     const y = headerHeight + 24 + row * (cardHeight + gap)
-    const accent = TEAM_COLORS[index % TEAM_COLORS.length]
+    const accent = getKitPalette(team.color, index).hex
 
     ctx.fillStyle = '#fbfcf8'
     ctx.fillRect(x, y, cardWidth, cardHeight)

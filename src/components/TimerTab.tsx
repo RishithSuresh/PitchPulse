@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GeneratedResult, MatchEvent, Team } from '../types'
+import { getKitPalette } from '../utils/kits'
 import { playWhistle } from '../utils/sound'
 
 interface TimerTabProps {
@@ -303,10 +304,19 @@ export function TimerTab({
         </div>
 
         <div className="scoreboard-grid">
-          {teams.map((team, idx) => (
-            <div className={`score-card team-${idx % 6}`} key={team.id}>
-              <span className="score-team-name">{team.name}</span>
-              <strong className="score-value">{scores[team.id] ?? 0}</strong>
+          {teams.map((team, idx) => {
+            const kit = getKitPalette(team.color, idx)
+            return (
+              <div
+                className="score-card"
+                key={team.id}
+                style={{ borderTopColor: kit.hex }}
+              >
+                <span className="score-team-name">
+                  <span className="kit-dot" style={{ background: kit.hex }} />
+                  {team.name}
+                </span>
+                <strong className="score-value">{scores[team.id] ?? 0}</strong>
               <div className="score-buttons">
                 <button
                   type="button"
@@ -349,7 +359,8 @@ export function TimerTab({
                 </div>
               )}
             </div>
-          ))}
+            )
+          })}
         </div>
 
         {events.length > 0 && (

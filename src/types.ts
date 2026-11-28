@@ -4,6 +4,7 @@ export interface Player {
   id: string
   name: string
   rating: number
+  active?: boolean
   quality?: 1 | 2 | 3 | 4 | 5
   skillRating?: number | null
   preferredPosition?: Position | string | null
@@ -14,6 +15,7 @@ export interface Team {
   name: string
   players: Player[]
   captainId?: string | null
+  color?: string
 }
 
 export type DistributionMode = 'auto' | 'custom'

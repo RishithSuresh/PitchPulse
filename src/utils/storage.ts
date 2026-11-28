@@ -19,6 +19,7 @@ export interface StoredState {
   mode: DistributionMode
   playersPerTeam: number
   teamNames: string[]
+  teamColors?: string[]
   balanceMode?: TeamBalanceMode
   matchName?: string
   matchDate?: string
