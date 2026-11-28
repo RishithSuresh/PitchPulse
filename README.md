@@ -1,24 +1,25 @@
 # KickSplit
 
-A fast, mobile-first football team randomizer for creating fair random teams from the players available for a match.
+A fast, mobile-first football team randomizer and match-day companion for creating fair teams from the players who showed up.
 
 ## Features
 
-- Add, edit, remove, and bulk-paste player names
-- Auto-balanced or custom-size teams
-- Optional team names and unassigned player reporting
-- Choose a captain before or after the draw, or assign one randomly
-- Give players custom 0.0-10.0 points, including decimal scores such as 7.8
-- Match timer with presets, custom duration, pause, resume, and reset
-- Local match history with restore, delete, and clear actions
-- Fisher-Yates randomization with no duplicate assignments
-- Copy and native share actions
-- Local persistence with a start-new-match reset
-- Responsive, keyboard-friendly interface
+- **Smart Roster Management**: Add, edit, search, sort, and bulk-paste player lists (supports numbered lists plus inline ratings & positions like `1. Alex 8.5 GK`), or load a sample 10-player squad.
+- **Saved Squads**: Save regular player groups (e.g., Thursday 5-a-side) and load or merge them in one tap.
+- **Positions & 0.0–10.0 Ratings**: Tag `GK`, `DEF`, `MID`, `FWD` positions alongside decimal skill ratings with automatic tier insights.
+- **3 Balancing Engines + Pair Rules**:
+  - **Balance points & positions**: Distributes goalkeepers and outfield positions evenly while optimizing team rating spread.
+  - **Balance by points**: Greedy + local-swap optimization to minimize rating spread.
+  - **Pure random**: Fisher-Yates shuffle.
+  - **Keep apart / Play together** rules for specific player pairs.
+- **Post-Draw Control**: Fairness score & spread indicator, interactive tap-to-swap players across teams and subs bench, custom team names, and 5 captain modes (including one per team or pick after draw).
+- **Share & Export**: Copy WhatsApp-ready lineups, generate shareable `#draw=...` URL links, download high-DPI PNG team sheets, use native share, or print.
+- **Match Timer & Live Scoreboard**: Countdown (with half-time pause option) or stopwatch, Web Audio referee whistle & goal chimes, live team scoreboard with goal scorer tagging, and saving final scores to history.
+- **Match History & Season Stats**: Searchable archive with expandable team sheets, rematch button, top scorers & appearance leaderboards, and JSON backup export/import.
 
 ## Tech stack
 
-React, TypeScript, Vite, and plain CSS. No backend, account, or environment variables are required. Match setup is stored locally in the browser.
+React, TypeScript, Vite, and plain CSS. No backend, account, or environment variables are required. All squads, settings, and match history are stored locally in the browser.
 
 ## Local setup
 
@@ -27,31 +28,24 @@ npm install
 npm run dev
 ```
 
-Production commands:
+Verification & production build:
 
 ```bash
+npm run lint
+npm test
 npm run build
-npm run preview
 ```
-
-## Deployment with Vercel or Netlify
-
-1. Run `npm install`.
-2. Run `npm run build` and confirm the `dist` folder is created.
-3. Import the repository into Vercel or Netlify.
-4. Use `npm run build` as the build command.
-5. Use `dist` as the output directory.
-6. Deploy without database or environment variables.
-
-KickSplit is a static frontend. Player names, points, teams, captain settings, and timer preferences are stored in the visitor's browser using localStorage. No user data is sent to a server.
 
 ## Structure
 
-- `src/App.tsx` - application workflow and UI
-- `src/utils/randomize.ts` - reusable team-generation logic
-- `src/utils/storage.ts` - localStorage persistence
-- `src/types.ts` - extensible player and team models
-
-## Future improvements
-
-Skill or position balancing, saved player groups, match history, QR sharing, and live match features can be added without changing the core randomizer contract.
+- `src/App.tsx` - top-level workflow, state coordination, and shared link hydration
+- `src/components/RosterPanel.tsx` - roster input, saved squads, sorting, and player editing
+- `src/components/SetupPanel.tsx` - team counts, distribution mode, custom names, captains, and pair rules
+- `src/components/ResultsSection.tsx` - fairness stats, tap-to-swap, subs bench, and export/share actions
+- `src/components/TimerTab.tsx` - match clock, audio whistle, live scoreboard, and match timeline
+- `src/components/HistoryTab.tsx` - match archive, season leaderboards, and JSON backup import/export
+- `src/utils/randomize.ts` - Fisher-Yates shuffle, position & rating swap optimizer, and smart bulk parser
+- `src/utils/share.ts` - formatted text & Canvas PNG team sheet generator
+- `src/utils/storage.ts` - localStorage persistence, backup JSON, and URL hash sharing
+- `src/utils/sound.ts` - Web Audio API referee whistle & goal chimes
+- `src/types.ts` - player, team, squad, constraint, and match event models

@@ -1,40 +1,550 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { FormEvent } from 'react'
 import './App.css'
-import type { DistributionMode, GeneratedResult, Player, TeamBalanceMode } from './types'
+import { HistoryTab } from './components/HistoryTab'
+import { ResultsSection } from './components/ResultsSection'
+import { RosterPanel } from './components/RosterPanel'
+import { SetupPanel } from './components/SetupPanel'
+import { TimerTab } from './components/TimerTab'
+import type {
+  CaptainMode,
+  DistributionMode,
+  GeneratedResult,
+  MatchEvent,
+  PairRule,
+  Player,
+  SavedSquad,
+  TeamBalanceMode,
+} from './types'
 import { generateTeams } from './utils/randomize'
-import { clearHistory, clearState, loadHistory, loadState, removeHistory, saveHistory, saveState, type MatchHistory } from './utils/storage'
+import {
+  clearHistory,
+  clearState,
+  decodeSharePayload,
+  loadHistory,
+  loadSquads,
+  loadState,
+  removeHistory,
+  removeSquad,
+  saveHistory,
+  saveSquad,
+  saveState,
+  updateHistoryEntry,
+  type MatchHistory,
+  type SharedDrawPayload,
+} from './utils/storage'
 
 const saved = loadState()
-const categories = [{ label: 'Beginner', min: 0 }, { label: 'Developing', min: 2 }, { label: 'Solid', min: 4 }, { label: 'Strong', min: 6 }, { label: 'Elite', min: 8 }]
-const category = (rating: number) => [...categories].reverse().find((item) => rating >= item.min)?.label ?? 'Beginner'
-const player = (name: string): Player => ({ id: crypto.randomUUID(), name: name.trim(), rating: 5, skillRating: null, preferredPosition: null })
+
+function getSharedDrawFromHash(): SharedDrawPayload | null {
+  if (typeof window === 'undefined') return null
+  const hash = window.location.hash
+  if (!hash.startsWith('#draw=')) return null
+  return decodeSharePayload(hash.slice('#draw='.length))
+}
+
+function hydratePlayers(raw?: Player[]): Player[] {
+  if (!raw) return []
+  return raw.map((item) => ({
+    ...item,
+    rating:
+      item.rating == null
+        ? (item.quality ?? 3) * 2
+        : item.rating > 10
+          ? item.rating / 10
+          : item.rating,
+  }))
+}
 
 function App() {
-  const [players, setPlayers] = useState<Player[]>(saved?.players.map((item) => ({ ...item, rating: item.rating == null ? (item.quality ?? 3) * 2 : item.rating > 10 ? item.rating / 10 : item.rating })) ?? [])
-  const [name, setName] = useState(''); const [bulk, setBulk] = useState(''); const [message, setMessage] = useState('')
-  const [teams, setTeams] = useState(saved?.teamCount ?? 2); const [mode, setMode] = useState<DistributionMode>(saved?.mode ?? 'auto'); const [size, setSize] = useState(saved?.playersPerTeam ?? 5); const [teamNames, setTeamNames] = useState(saved?.teamNames ?? ['', ''])
-  const [balance, setBalance] = useState<TeamBalanceMode>(saved?.balanceMode ?? 'random'); const [matchName, setMatchName] = useState(saved?.matchName ?? ''); const [matchDate, setMatchDate] = useState(saved?.matchDate ?? '')
-  const [captainMode, setCaptainMode] = useState<'none' | 'before' | 'after' | 'random'>(saved?.captainMode ?? 'none'); const [captainId, setCaptainId] = useState(saved?.captainId ?? '')
-  const [result, setResult] = useState<GeneratedResult | null>(null); const [tab, setTab] = useState<'match' | 'timer' | 'history'>('match'); const [history, setHistory] = useState<MatchHistory[]>(loadHistory); const [query, setQuery] = useState('')
-  const [minutes, setMinutes] = useState(saved?.timerMinutes ?? 90); const [left, setLeft] = useState((saved?.timerMinutes ?? 90) * 60); const [running, setRunning] = useState(false); const [copied, setCopied] = useState(false)
-  useEffect(() => { saveState({ players, teamCount: teams, mode, playersPerTeam: size, teamNames, balanceMode: balance, matchName, matchDate, captainMode, captainId, timerMinutes: minutes }) }, [players, teams, mode, size, teamNames, balance, matchName, matchDate, captainMode, captainId, minutes])
-  useEffect(() => { if (!running) return; const timer = window.setInterval(() => setLeft((value) => { if (value <= 1) { setRunning(false); return 0 } return value - 1 }), 1000); return () => window.clearInterval(timer) }, [running])
-  const visible = players.filter((item) => item.name.toLowerCase().includes(query.toLowerCase())); const captain = players.find((item) => item.id === captainId)
-  const average = players.length ? players.reduce((total, item) => total + item.rating, 0) / players.length : 0
-  const addNames = (raw: string) => { const seen = new Set(players.map((item) => item.name.toLowerCase())); const additions = raw.split(/[\n,]+/).map((item) => item.trim()).filter((item) => item && !seen.has(item.toLowerCase())).map((item) => { seen.add(item.toLowerCase()); return player(item) }); if (additions.length) setPlayers((current) => [...current, ...additions]); setMessage(additions.length ? `${additions.length} player${additions.length === 1 ? '' : 's'} added.` : 'Those names are already on the roster.') }
-  const generate = () => { if (players.length < teams) { setMessage(`You need at least ${teams} players.`); return } if (captainMode === 'before' && !captainId) { setMessage('Choose a captain before randomizing.'); return } const generated = generateTeams(players, teams, mode, size, teamNames, Math.random, balance); setResult(generated); if (captainMode === 'random') setCaptainId(players[Math.floor(Math.random() * players.length)].id); const entry: MatchHistory = { id: crypto.randomUUID(), name: matchName || `Match ${new Date().toLocaleDateString()}`, date: new Date().toISOString(), playerCount: players.length, teamCount: teams, result: generated, players }; saveHistory(entry); setHistory((current) => [entry, ...current].slice(0, 12)); setMessage('Teams generated and saved to history.') }
-  const copy = async () => { if (!result) return; await navigator.clipboard.writeText(result.teams.map((team) => `${team.name}\n${team.players.map((item, index) => `${index + 1}. ${item.name}${item.id === captainId ? ' (CAPTAIN)' : ''}`).join('\n')}`).join('\n\n')); setCopied(true); window.setTimeout(() => setCopied(false), 1500) }
-  const reset = () => { if (!window.confirm('Start a new match and clear this roster?')) return; clearState(); setPlayers([]); setTeamNames(['', '']); setResult(null); setMessage('New match started.') }
-  const restore = (entry: MatchHistory) => { setPlayers(entry.players); setResult(entry.result); setMatchName(entry.name); setTab('match'); setMessage(`${entry.name} restored.`) }
-  const format = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
-  const distribution = useMemo(() => mode === 'custom' ? `${size} per team` : `${Math.ceil(players.length / teams)} vs ${Math.floor(players.length / teams)}`, [mode, players.length, size, teams])
+  const [sharedBanner, setSharedBanner] = useState<SharedDrawPayload | null>(
+    getSharedDrawFromHash,
+  )
+  const [players, setPlayers] = useState<Player[]>(() => hydratePlayers(saved?.players))
+  const [message, setMessage] = useState('')
+  const [teams, setTeams] = useState(saved?.teamCount ?? 2)
+  const [mode, setMode] = useState<DistributionMode>(saved?.mode ?? 'auto')
+  const [size, setSize] = useState(saved?.playersPerTeam ?? 5)
+  const [teamNames, setTeamNames] = useState<string[]>(saved?.teamNames ?? ['', ''])
+  const [balance, setBalance] = useState<TeamBalanceMode>(
+    saved?.balanceMode ?? 'balanced',
+  )
+  const [matchName, setMatchName] = useState(
+    () => sharedBanner?.matchName ?? saved?.matchName ?? '',
+  )
+  const [matchDate, setMatchDate] = useState(
+    () => sharedBanner?.matchDate ?? saved?.matchDate ?? '',
+  )
+  const [captainMode, setCaptainMode] = useState<CaptainMode>(
+    saved?.captainMode ?? 'none',
+  )
+  const [captainId, setCaptainId] = useState(
+    () => sharedBanner?.captainId ?? saved?.captainId ?? '',
+  )
+  const [constraints, setConstraints] = useState<PairRule[]>(saved?.constraints ?? [])
+  const [result, setResult] = useState<GeneratedResult | null>(
+    () => sharedBanner?.result ?? null,
+  )
+  const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null)
+  const [tab, setTab] = useState<'match' | 'timer' | 'history'>('match')
+  const [history, setHistory] = useState<MatchHistory[]>(loadHistory)
+  const [squads, setSquads] = useState<SavedSquad[]>(loadSquads)
+  const [minutes, setMinutes] = useState(saved?.timerMinutes ?? 90)
+  const [soundEnabled, setSoundEnabled] = useState(saved?.soundEnabled ?? true)
 
-  return <div className="app-shell"><header className="topbar"><a className="brand" href="/"><span className="brand-mark">⚽</span><span><strong>KickSplit</strong><small>Football team randomizer</small></span></a><button className="text-button" onClick={reset}>Start new match</button></header><main>
-    <nav className="app-tabs" aria-label="App sections"><button className={tab === 'match' ? 'active' : ''} onClick={() => setTab('match')}>Team builder</button><button className={tab === 'timer' ? 'active' : ''} onClick={() => setTab('timer')}>Match timer</button><button className={tab === 'history' ? 'active' : ''} onClick={() => setTab('history')}>Match history {history.length > 0 && <span className="tab-count">{history.length}</span>}</button></nav>
-    {tab === 'timer' && <section className="timer-view"><div className="eyebrow">MATCH DAY / TIMER</div><h1>Keep the game<br /><em>moving.</em></h1><p className="timer-intro">Set the duration, start the clock, and stay focused on the match.</p><div className={`timer-display ${left === 0 ? 'finished' : ''}`}><span>{format(left)}</span><small>{left === 0 ? 'Full time' : running ? 'Match in progress' : 'Ready to start'}</small></div><div className="timer-presets"><span>Duration</span><div>{[30, 45, 60, 90].map((value) => <button className={minutes === value ? 'selected' : ''} key={value} onClick={() => { setMinutes(value); setLeft(value * 60); setRunning(false) }}>{value} min</button>)}<label className="custom-timer"><input type="number" min="1" max="240" value={minutes} aria-label="Custom duration in minutes" onChange={(event) => { const value = Math.max(1, Math.min(240, Number(event.target.value) || 1)); setMinutes(value); setLeft(value * 60); setRunning(false) }} /> min</label></div></div><div className="timer-actions"><button className="primary-cta" onClick={() => setRunning((value) => !value)}>{running ? 'Pause timer' : 'Start timer'} <span>{running ? 'Ⅱ' : '▶'}</span></button><button className="timer-reset" onClick={() => { setRunning(false); setLeft(minutes * 60) }}>Reset clock</button></div></section>}
-    {tab === 'history' && <section className="history-view"><div className="history-heading"><div><div className="eyebrow">MATCH DAY / ARCHIVE</div><h1>Your recent draws.</h1><p>Revisit a team sheet or reuse a roster for the next match.</p></div>{history.length > 0 && <button className="clear-button" onClick={() => { if (window.confirm('Clear all history?')) { clearHistory(); setHistory([]) } }}>Clear history</button>}</div>{history.length === 0 ? <div className="history-empty"><span>◷</span><strong>No saved matches yet</strong><p>Generate teams and they will appear here automatically.</p></div> : <div className="history-list">{history.map((entry) => <article className="history-card" key={entry.id}><div><span className="history-date">{new Date(entry.date).toLocaleDateString()}</span><h2>{entry.name}</h2><p>{entry.playerCount} players · {entry.teamCount} teams</p></div><div className="history-actions"><button onClick={() => restore(entry)}>Restore</button><button onClick={() => { removeHistory(entry.id); setHistory((current) => current.filter((item) => item.id !== entry.id)) }}>×</button></div></article>)}</div>}</section>}
-    {tab === 'match' && <><section className="intro"><div className="eyebrow">MATCH DAY / QUICK SETUP</div><h1>Fair teams.<br /><em>Fast setup.</em></h1><p>Add the players who showed up, set your format, and get a clean random draw in seconds.</p></section><section className="session-bar"><div className="session-label"><span className="step">SESSION</span><strong>{matchName || 'Untitled match'}</strong><small>{matchDate || 'Add a name and date'}</small></div><div className="session-fields"><input aria-label="Match name" value={matchName} onChange={(event) => setMatchName(event.target.value)} placeholder="Match name" /><input aria-label="Match date" type="date" value={matchDate} onChange={(event) => setMatchDate(event.target.value)} /></div></section><div className="workspace"><section className="panel roster-panel"><div className="panel-heading"><div><span className="step">01</span><h2>Players</h2></div><span className="count-pill">{players.length} players</span></div><form className="add-row" onSubmit={(event: FormEvent) => { event.preventDefault(); addNames(name); setName('') }}><input aria-label="Player name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Enter a player name" /><button className="primary-small">Add player +</button></form><div className="bulk-row"><textarea aria-label="Bulk player names" value={bulk} onChange={(event) => setBulk(event.target.value)} placeholder="Paste names, one per line or comma-separated" /><button className="secondary-button" onClick={() => { addNames(bulk); setBulk('') }}>Add list</button></div>{message && <p className="status" aria-live="polite">{message}</p>}{players.length > 6 && <div className="roster-search"><input aria-label="Search roster" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search roster" /><span>{visible.length}/{players.length}</span></div>}{players.length > 0 && <div className="roster-insights"><div><strong>{average.toFixed(1)}</strong><span>avg points</span></div><div><strong>{players.length}</strong><span>ready players</span></div></div>}<div className="roster-list">{visible.map((item) => <div className="player-row" key={item.id}><span className="player-number">{String(players.indexOf(item) + 1).padStart(2, '0')}</span><input aria-label={`Edit ${item.name}`} value={item.name} onChange={(event) => setPlayers((current) => current.map((entry) => entry.id === item.id ? { ...entry, name: event.target.value } : entry))} /><label className="player-rating"><span>{category(item.rating)}</span><input aria-label={`Points for ${item.name}`} type="number" min="0" max="10" step="0.1" value={item.rating} onChange={(event) => setPlayers((current) => current.map((entry) => entry.id === item.id ? { ...entry, rating: Math.max(0, Math.min(10, Math.round(Number(event.target.value) * 10) / 10)) } : entry))} /></label><button className="remove-button" onClick={() => setPlayers((current) => current.filter((entry) => entry.id !== item.id))}>×</button></div>)}</div></section><section className="panel setup-panel"><div className="panel-heading"><div><span className="step">02</span><h2>Team setup</h2></div></div><label className="field-label">Number of teams<input type="number" min="2" max="99" value={teams} onChange={(event) => setTeams(Math.max(2, Number(event.target.value) || 2))} /></label><fieldset className="mode-field"><legend>Distribution</legend><label className="radio-card"><input type="radio" checked={mode === 'auto'} onChange={() => setMode('auto')} /> Auto balance</label><label className="radio-card"><input type="radio" checked={mode === 'custom'} onChange={() => setMode('custom')} /> Custom team size</label></fieldset>{mode === 'custom' && <label className="field-label">Players per team<input type="number" min="1" value={size} onChange={(event) => setSize(Math.max(1, Number(event.target.value) || 1))} /></label>}<fieldset className="captain-field"><legend>Captain</legend>{(['none', 'before', 'after', 'random'] as const).map((value) => <label className="radio-card" key={value}><input type="radio" checked={captainMode === value} onChange={() => setCaptainMode(value)} /> {value === 'none' ? 'No captain' : value === 'before' ? 'Choose before' : value === 'after' ? 'Choose after' : 'Random captain'}</label>)}{captainMode === 'before' && <select className="captain-select" value={captainId} onChange={(event) => setCaptainId(event.target.value)}><option value="">Choose a captain</option>{players.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}</fieldset></section></div><section className="cta-section"><div><span className="step">03</span><h2>Ready to play?</h2><p>{players.length} players · {teams} teams · {distribution}</p></div><select value={balance} onChange={(event) => setBalance(event.target.value as TeamBalanceMode)} aria-label="Team randomizer"><option value="random">Pure random</option><option value="quality">Balance by points</option></select><button className="primary-cta" disabled={players.length < teams} onClick={generate}>Randomize teams <span>↗</span></button></section>{result && <section className="results"><div className="results-heading"><div><div className="eyebrow">MATCH TEAMS / GENERATED</div><h2>{matchName || 'Your teams are ready'}</h2>{captain && <p className="captain-result">★ Captain: <strong>{captain.name}</strong></p>}</div><div className="result-actions"><button onClick={copy}>{copied ? 'Copied!' : 'Copy teams'}</button><button onClick={() => window.print()}>Print</button></div></div><div className="summary-bar"><span><strong>{players.length}</strong> players</span><span><strong>{teams}</strong> teams</span><span><strong>{result.unassigned.length ? `${result.unassigned.length} unassigned` : 'All assigned'}</strong></span></div><div className="team-grid">{result.teams.map((team, index) => <article className={`team-card team-${index % 4}`} key={team.id}><div className="team-card-heading"><span className="team-index">0{index + 1}</span><div><h3>{team.name}</h3><span>{team.players.length} players</span></div></div><ol>{team.players.map((item) => <li className={item.id === captainId ? 'captain-player' : ''} key={item.id}>{item.name}{item.id === captainId && <span className="captain-badge">CAPTAIN</span>}</li>)}</ol></article>)}</div></section>}</>}
-  </main><footer><span>KickSplit</span><span>Made for the players who showed up.</span></footer></div>
+  useEffect(() => {
+    saveState({
+      players,
+      teamCount: teams,
+      mode,
+      playersPerTeam: size,
+      teamNames,
+      balanceMode: balance,
+      matchName,
+      matchDate,
+      captainMode,
+      captainId,
+      timerMinutes: minutes,
+      constraints,
+      soundEnabled,
+    })
+  }, [
+    players,
+    teams,
+    mode,
+    size,
+    teamNames,
+    balance,
+    matchName,
+    matchDate,
+    captainMode,
+    captainId,
+    minutes,
+    constraints,
+    soundEnabled,
+  ])
+
+  const handleSetTeams = (count: number) => {
+    setTeams(count)
+    setTeamNames((prev) =>
+      Array.from({ length: count }, (_, idx) => prev[idx] ?? ''),
+    )
+  }
+
+  const runDraw = (
+    roster: Player[],
+    overrideName?: string,
+    overrideTeams?: number,
+  ) => {
+    const teamCount = overrideTeams ?? teams
+    if (roster.length < teamCount) {
+      setMessage(`You need at least ${teamCount} players.`)
+      return
+    }
+    if (captainMode === 'before' && !captainId) {
+      setMessage('Choose a captain before randomizing.')
+      return
+    }
+
+    const generated = generateTeams(
+      roster,
+      teamCount,
+      mode,
+      size,
+      teamNames,
+      Math.random,
+      balance,
+      constraints,
+    )
+
+    let nextCaptainId = captainId
+    if (captainMode === 'none') {
+      nextCaptainId = ''
+      setCaptainId('')
+    } else if (captainMode === 'after') {
+      nextCaptainId = ''
+      setCaptainId('')
+    } else if (captainMode === 'random') {
+      const assigned = generated.teams.flatMap((t) => t.players)
+      const pick = assigned[Math.floor(Math.random() * assigned.length)]
+      nextCaptainId = pick?.id ?? ''
+      setCaptainId(nextCaptainId)
+    } else if (captainMode === 'per-team') {
+      nextCaptainId = ''
+      setCaptainId('')
+      generated.teams.forEach((team) => {
+        if (team.players.length > 0) {
+          team.captainId =
+            team.players[Math.floor(Math.random() * team.players.length)].id
+        }
+      })
+    }
+
+    setResult(generated)
+    const entry: MatchHistory = {
+      id: crypto.randomUUID(),
+      name:
+        (overrideName ?? matchName).trim() ||
+        `Match ${new Date().toLocaleDateString()}`,
+      matchDate: matchDate || undefined,
+      date: new Date().toISOString(),
+      playerCount: roster.length,
+      teamCount,
+      balanceMode: balance,
+      captainId: nextCaptainId || undefined,
+      result: generated,
+      players: roster,
+    }
+    saveHistory(entry)
+    setActiveHistoryId(entry.id)
+    setHistory(loadHistory())
+    setMessage('Teams generated and saved to history.')
+  }
+
+  const handleSaveSquad = (name: string) => {
+    const next = saveSquad({
+      id: crypto.randomUUID(),
+      name,
+      updatedAt: new Date().toISOString(),
+      players,
+    })
+    setSquads(next)
+    setMessage(`Saved squad "${name}".`)
+  }
+
+  const handleLoadSquad = (squad: SavedSquad, loadMode: 'replace' | 'merge') => {
+    if (loadMode === 'replace') {
+      const cloned = squad.players.map((p) => ({ ...p, id: crypto.randomUUID() }))
+      setPlayers(cloned)
+      setMessage(`Loaded squad "${squad.name}" (${cloned.length} players).`)
+      return
+    }
+    const existing = new Set(players.map((p) => p.name.toLowerCase()))
+    const additions = squad.players
+      .filter((p) => !existing.has(p.name.toLowerCase()))
+      .map((p) => ({ ...p, id: crypto.randomUUID() }))
+    setPlayers((cur) => [...cur, ...additions])
+    setMessage(`Merged ${additions.length} players from "${squad.name}".`)
+  }
+
+  const handleSaveMatchResult = (
+    scores: Record<string, number>,
+    events: MatchEvent[],
+  ) => {
+    if (activeHistoryId) {
+      const target = history.find((h) => h.id === activeHistoryId)
+      if (target) {
+        const updated = updateHistoryEntry({ ...target, scores, events })
+        setHistory(updated)
+        return
+      }
+    }
+    if (result) {
+      const entry: MatchHistory = {
+        id: crypto.randomUUID(),
+        name: matchName.trim() || `Match ${new Date().toLocaleDateString()}`,
+        matchDate: matchDate || undefined,
+        date: new Date().toISOString(),
+        playerCount: players.length || result.teams.reduce((s, t) => s + t.players.length, 0),
+        teamCount: result.teams.length,
+        balanceMode: balance,
+        captainId: captainId || undefined,
+        scores,
+        events,
+        result,
+        players,
+      }
+      saveHistory(entry)
+      setActiveHistoryId(entry.id)
+      setHistory(loadHistory())
+    }
+  }
+
+  const handleRestore = (entry: MatchHistory, rematch = false) => {
+    const restoredPlayers = hydratePlayers(entry.players)
+    setPlayers(restoredPlayers)
+    setMatchName(entry.name)
+    setMatchDate(entry.matchDate ?? '')
+    setTeams(entry.teamCount)
+    setTeamNames(entry.result.teams.map((t) => t.name))
+    setTab('match')
+    if (rematch) {
+      runDraw(restoredPlayers, entry.name, entry.teamCount)
+      setMessage(`Rematch generated for ${entry.name}!`)
+    } else {
+      setResult(entry.result)
+      setActiveHistoryId(entry.id)
+      if (entry.captainId) setCaptainId(entry.captainId)
+      setMessage(`${entry.name} restored.`)
+    }
+  }
+
+  const reset = () => {
+    if (!window.confirm('Start a new match and clear this roster?')) return
+    clearState()
+    setPlayers([])
+    setTeamNames(['', ''])
+    setConstraints([])
+    setCaptainId('')
+    setResult(null)
+    setActiveHistoryId(null)
+    setMessage('New match started.')
+  }
+
+  const importSharedDraw = () => {
+    if (!sharedBanner) return
+    const importedPlayers = sharedBanner.result.teams
+      .flatMap((t) => t.players)
+      .concat(sharedBanner.result.unassigned)
+    setPlayers(importedPlayers)
+    setTeams(sharedBanner.result.teams.length)
+    setTeamNames(sharedBanner.result.teams.map((t) => t.name))
+    setResult(sharedBanner.result)
+    setMatchName(sharedBanner.matchName)
+    setMatchDate(sharedBanner.matchDate)
+    setCaptainId(sharedBanner.captainId)
+    window.history.replaceState(null, '', window.location.pathname)
+    setSharedBanner(null)
+    setMessage('Shared draw imported to your roster.')
+  }
+
+  const distribution = useMemo(
+    () =>
+      mode === 'custom'
+        ? `${size} per team`
+        : players.length
+          ? `${Math.ceil(players.length / teams)} vs ${Math.floor(players.length / teams)}`
+          : `${teams} balanced sides`,
+    [mode, players.length, size, teams],
+  )
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <a className="brand" href="/">
+          <span className="brand-mark">⚽</span>
+          <span>
+            <strong>KickSplit</strong>
+            <small>Football team randomizer</small>
+          </span>
+        </a>
+        <div className="topbar-actions">
+          <button type="button" className="text-button" onClick={reset}>
+            Start new match
+          </button>
+        </div>
+      </header>
+
+      <main>
+        <nav className="app-tabs" aria-label="App sections">
+          <button
+            type="button"
+            className={tab === 'match' ? 'active' : ''}
+            onClick={() => setTab('match')}
+          >
+            Team builder
+          </button>
+          <button
+            type="button"
+            className={tab === 'timer' ? 'active' : ''}
+            onClick={() => setTab('timer')}
+          >
+            Match timer &amp; score
+          </button>
+          <button
+            type="button"
+            className={tab === 'history' ? 'active' : ''}
+            onClick={() => setTab('history')}
+          >
+            Match history{' '}
+            {history.length > 0 && <span className="tab-count">{history.length}</span>}
+          </button>
+        </nav>
+
+        {sharedBanner && (
+          <div className="shared-banner">
+            <div>
+              <strong>Viewing shared match draw: {sharedBanner.matchName}</strong>
+              <p>Import these teams into your active roster or dismiss.</p>
+            </div>
+            <div className="shared-banner-actions">
+              <button type="button" className="primary-small" onClick={importSharedDraw}>
+                Import to roster
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  window.history.replaceState(null, '', window.location.pathname)
+                  setSharedBanner(null)
+                }}
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
+        {tab === 'timer' && (
+          <TimerTab
+            minutes={minutes}
+            soundEnabled={soundEnabled}
+            result={result}
+            matchName={matchName}
+            onSetMinutes={setMinutes}
+            onSetSoundEnabled={setSoundEnabled}
+            onSaveMatchResult={handleSaveMatchResult}
+          />
+        )}
+
+        {tab === 'history' && (
+          <HistoryTab
+            history={history}
+            onRestore={handleRestore}
+            onRemove={(id) => {
+              removeHistory(id)
+              setHistory(loadHistory())
+            }}
+            onClear={() => {
+              clearHistory()
+              setHistory([])
+            }}
+            onReloadBackup={() => {
+              setHistory(loadHistory())
+              setSquads(loadSquads())
+              const reloaded = loadState()
+              if (reloaded) {
+                setPlayers(hydratePlayers(reloaded.players))
+                setTeams(reloaded.teamCount)
+                setMode(reloaded.mode)
+                setSize(reloaded.playersPerTeam)
+                setTeamNames(reloaded.teamNames)
+                setMatchName(reloaded.matchName ?? '')
+                setMatchDate(reloaded.matchDate ?? '')
+              }
+            }}
+          />
+        )}
+
+        {tab === 'match' && (
+          <>
+            <section className="intro">
+              <div className="eyebrow">MATCH DAY / QUICK SETUP</div>
+              <h1>
+                Fair teams.
+                <br />
+                <em>Fast setup.</em>
+              </h1>
+              <p>
+                Add who showed up, tag positions or points, and generate balanced match-day
+                squads in seconds.
+              </p>
+            </section>
+
+            <section className="session-bar">
+              <div className="session-label">
+                <span className="step">SESSION</span>
+                <strong>{matchName || 'Untitled match'}</strong>
+                <small>{matchDate || 'Add a name and date'}</small>
+              </div>
+              <div className="session-fields">
+                <input
+                  aria-label="Match name"
+                  value={matchName}
+                  onChange={(event) => setMatchName(event.target.value)}
+                  placeholder="Match name"
+                />
+                <input
+                  aria-label="Match date"
+                  type="date"
+                  value={matchDate}
+                  onChange={(event) => setMatchDate(event.target.value)}
+                />
+              </div>
+            </section>
+
+            <div className="workspace">
+              <RosterPanel
+                players={players}
+                squads={squads}
+                message={message}
+                onSetPlayers={setPlayers}
+                onSetMessage={setMessage}
+                onSaveSquad={handleSaveSquad}
+                onLoadSquad={handleLoadSquad}
+                onDeleteSquad={(id) => setSquads(removeSquad(id))}
+              />
+              <SetupPanel
+                players={players}
+                teams={teams}
+                mode={mode}
+                size={size}
+                teamNames={teamNames}
+                captainMode={captainMode}
+                captainId={captainId}
+                constraints={constraints}
+                onSetTeams={handleSetTeams}
+                onSetMode={setMode}
+                onSetSize={setSize}
+                onSetTeamNames={setTeamNames}
+                onSetCaptainMode={setCaptainMode}
+                onSetCaptainId={setCaptainId}
+                onSetConstraints={setConstraints}
+              />
+            </div>
+
+            <section className="cta-section">
+              <div>
+                <span className="step">03</span>
+                <h2>Ready to play?</h2>
+                <p>
+                  {players.length} players · {teams} teams · {distribution}
+                </p>
+              </div>
+              <div className="cta-controls">
+                <select
+                  value={balance}
+                  onChange={(event) => setBalance(event.target.value as TeamBalanceMode)}
+                  aria-label="Team randomizer mode"
+                >
+                  <option value="balanced">Balance points &amp; positions</option>
+                  <option value="quality">Balance by points</option>
+                  <option value="random">Pure random</option>
+                </select>
+                <button
+                  type="button"
+                  className="primary-cta"
+                  disabled={players.length < teams}
+                  onClick={() => runDraw(players)}
+                >
+                  Randomize teams <span>↗</span>
+                </button>
+              </div>
+            </section>
+
+            {result && (
+              <ResultsSection
+                result={result}
+                players={players}
+                matchName={matchName}
+                matchDate={matchDate}
+                captainMode={captainMode}
+                captainId={captainId}
+                onSetCaptainId={setCaptainId}
+                onUpdateResult={(next) => setResult(next)}
+                onReroll={() => runDraw(players)}
+                onStartTimer={() => setTab('timer')}
+              />
+            )}
+          </>
+        )}
+      </main>
+
+      <footer>
+        <span>KickSplit</span>
+        <span>Made for the players who showed up.</span>
+      </footer>
+    </div>
+  )
 }
+
 export default App
