@@ -19,6 +19,7 @@ interface ResultsSectionProps {
   matchDate: string
   captainMode: CaptainMode
   captainId: string
+  theme: 'light' | 'dark'
   onSetCaptainId: (id: string) => void
   onUpdateResult: (next: GeneratedResult) => void
   onReroll: () => void
@@ -32,6 +33,7 @@ export function ResultsSection({
   matchDate,
   captainMode,
   captainId,
+  theme,
   onSetCaptainId,
   onUpdateResult,
   onReroll,
@@ -203,7 +205,7 @@ export function ResultsSection({
           <button
             type="button"
             onClick={() =>
-              downloadTeamSheetPng(result, { matchName, matchDate, captainId })
+              downloadTeamSheetPng(result, { matchName, matchDate, captainId, theme })
             }
           >
             Save PNG

@@ -2,12 +2,18 @@
 
 :root {
   font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
-  color: #f3f7fa;
-  background: #0b1117;
-  color-scheme: dark;
+  color: #0e1c16;
+  background: #eef3f0;
+  color-scheme: light;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+}
+
+:root[data-theme='dark'] {
+  color: #f3f7fa;
+  background: #0b1117;
+  color-scheme: dark;
 }
 
 * {

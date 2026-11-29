@@ -7,6 +7,7 @@ export interface ShareTextOptions {
   matchDate?: string
   captainId?: string
   includeRatings?: boolean
+  theme?: 'light' | 'dark'
 }
 
 export function formatTeamsText(
@@ -49,7 +50,8 @@ export function downloadTeamSheetPng(
   result: GeneratedResult,
   options: ShareTextOptions = {},
 ): void {
-  const { matchName, matchDate, captainId } = options
+  const { matchName, matchDate, captainId, theme = 'dark' } = options
+  const isDark = theme === 'dark'
   const stats = computeBalanceStats(result)
   const teamCount = result.teams.length
   const cols = teamCount <= 2 ? teamCount : teamCount === 4 ? 2 : Math.min(3, teamCount)
@@ -78,11 +80,11 @@ export function downloadTeamSheetPng(
   ctx.scale(scale, scale)
 
   // Background
-  ctx.fillStyle = '#0b1117'
+  ctx.fillStyle = isDark ? '#0b1117' : '#eef3f0'
   ctx.fillRect(0, 0, width, height)
 
   // Header Banner
-  ctx.fillStyle = '#121c26'
+  ctx.fillStyle = isDark ? '#121c26' : '#093d28'
   ctx.fillRect(0, 0, width, headerHeight)
 
   // Electric volt bar
@@ -97,7 +99,7 @@ export function downloadTeamSheetPng(
   ctx.font = '700 28px "Space Grotesk", sans-serif'
   ctx.fillText((matchName?.trim() || 'Match Teams').slice(0, 36), padX, 74)
 
-  ctx.fillStyle = '#93a7b8'
+  ctx.fillStyle = isDark ? '#93a7b8' : '#b7d4c6'
   ctx.font = '500 13px "DM Sans", sans-serif'
   const metaParts = [
     matchDate || new Date().toLocaleDateString(),
@@ -115,20 +117,20 @@ export function downloadTeamSheetPng(
     const y = headerHeight + 24 + row * (cardHeight + gap)
     const accent = getKitPalette(team.color, index).hex
 
-    ctx.fillStyle = '#131d27'
+    ctx.fillStyle = isDark ? '#131d27' : '#ffffff'
     ctx.fillRect(x, y, cardWidth, cardHeight)
-    ctx.strokeStyle = '#253545'
+    ctx.strokeStyle = isDark ? '#253545' : '#d3e0d8'
     ctx.lineWidth = 1
     ctx.strokeRect(x, y, cardWidth, cardHeight)
 
     ctx.fillStyle = accent
     ctx.fillRect(x, y, cardWidth, 5)
 
-    ctx.fillStyle = '#f3f7fa'
+    ctx.fillStyle = isDark ? '#f3f7fa' : '#0e1c16'
     ctx.font = '700 19px "Space Grotesk", sans-serif'
     ctx.fillText(team.name.slice(0, 20), x + 18, y + 36)
 
-    ctx.fillStyle = '#93a7b8'
+    ctx.fillStyle = isDark ? '#93a7b8' : '#4f6359'
     ctx.font = '600 12px "DM Sans", sans-serif'
     ctx.fillText(
       `${team.players.length} players · avg ${stats.teamAverages[index].toFixed(1)}`,
@@ -136,7 +138,7 @@ export function downloadTeamSheetPng(
       y + 56,
     )
 
-    ctx.strokeStyle = '#233240'
+    ctx.strokeStyle = isDark ? '#233240' : '#e4ece7'
     ctx.beginPath()
     ctx.moveTo(x + 18, y + 68)
     ctx.lineTo(x + cardWidth - 18, y + 68)
@@ -146,11 +148,11 @@ export function downloadTeamSheetPng(
       const py = y + 94 + pIdx * rowLineHeight
       const isCaptain = player.id === captainId || team.captainId === player.id
 
-      ctx.fillStyle = '#687d90'
+      ctx.fillStyle = isDark ? '#687d90' : '#7b8e83'
       ctx.font = '600 12px "Space Grotesk", sans-serif'
       ctx.fillText(String(pIdx + 1).padStart(2, '0'), x + 18, py)
 
-      ctx.fillStyle = isCaptain ? '#d4ff28' : '#f3f7fa'
+      ctx.fillStyle = isCaptain ? (isDark ? '#d4ff28' : '#0b6e44') : isDark ? '#f3f7fa' : '#0e1c16'
       ctx.font = isCaptain ? '700 14px "DM Sans", sans-serif' : '500 14px "DM Sans", sans-serif'
       const posLabel = player.preferredPosition ? ` [${player.preferredPosition}]` : ''
       const capLabel = isCaptain ? ' ★' : ''
@@ -166,9 +168,9 @@ export function downloadTeamSheetPng(
 
   if (result.unassigned.length > 0) {
     const sy = headerHeight + 24 + rows * cardHeight + (rows - 1) * gap + 16
-    ctx.fillStyle = '#261b17'
+    ctx.fillStyle = isDark ? '#261b17' : '#fdf0e7'
     ctx.fillRect(padX, sy, width - padX * 2, 46)
-    ctx.fillStyle = '#ff9868'
+    ctx.fillStyle = isDark ? '#ff9868' : '#a14c22'
     ctx.font = '700 12px "DM Sans", sans-serif'
     ctx.fillText(
       `Subs / Unassigned: ${result.unassigned.map((p) => p.name).join(', ')}`.slice(0, 95),
@@ -177,7 +179,7 @@ export function downloadTeamSheetPng(
     )
   }
 
-  ctx.fillStyle = '#738799'
+  ctx.fillStyle = isDark ? '#738799' : '#4f6359'
   ctx.font = '500 11px "DM Sans", sans-serif'
   ctx.fillText('Generated with KickSplit', padX, height - 18)
 

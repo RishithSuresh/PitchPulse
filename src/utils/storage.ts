@@ -12,6 +12,33 @@ import type {
 const STORAGE_KEY = 'kicksplit-state'
 const HISTORY_KEY = 'kicksplit-history'
 const SQUADS_KEY = 'kicksplit-squads'
+const THEME_KEY = 'kicksplit-theme'
+
+export type ThemeMode = 'light' | 'dark'
+
+export function loadTheme(): ThemeMode {
+  try {
+    const stored = localStorage.getItem(THEME_KEY)
+    if (stored === 'light' || stored === 'dark') return stored
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-color-scheme: dark)').matches
+    ) {
+      return 'dark'
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'dark'
+}
+
+export function saveTheme(theme: ThemeMode): void {
+  try {
+    localStorage.setItem(THEME_KEY, theme)
+  } catch {
+    // Ignore storage access errors
+  }
+}
 
 export interface StoredState {
   players: Player[]

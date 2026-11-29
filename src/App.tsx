@@ -24,14 +24,17 @@ import {
   loadHistory,
   loadSquads,
   loadState,
+  loadTheme,
   removeHistory,
   removeSquad,
   saveHistory,
   saveSquad,
   saveState,
+  saveTheme,
   updateHistoryEntry,
   type MatchHistory,
   type SharedDrawPayload,
+  type ThemeMode,
 } from './utils/storage'
 
 const saved = loadState()
@@ -103,6 +106,16 @@ function App() {
   const [squads, setSquads] = useState<SavedSquad[]>(loadSquads)
   const [minutes, setMinutes] = useState(saved?.timerMinutes ?? 90)
   const [soundEnabled, setSoundEnabled] = useState(saved?.soundEnabled ?? true)
+  const [theme, setTheme] = useState<ThemeMode>(loadTheme)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    saveTheme(theme)
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) {
+      meta.setAttribute('content', theme === 'dark' ? '#0b1117' : '#093d28')
+    }
+  }, [theme])
 
   useEffect(() => {
     saveState({
@@ -394,9 +407,20 @@ function App() {
             </button>
           </nav>
 
-          <button type="button" className="text-button" onClick={reset}>
-            New match
-          </button>
+          <div className="topbar-controls">
+            <button
+              type="button"
+              className="theme-toggle"
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              title={`Switch to ${theme === 'dark' ? 'Daylight Light' : 'Floodlight Dark'} mode`}
+            >
+              {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
+            </button>
+            <button type="button" className="text-button" onClick={reset}>
+              New match
+            </button>
+          </div>
         </div>
       </header>
 
@@ -564,6 +588,7 @@ function App() {
                 matchDate={matchDate}
                 captainMode={captainMode}
                 captainId={captainId}
+                theme={theme}
                 onSetCaptainId={setCaptainId}
                 onUpdateResult={(next) => setResult(next)}
                 onReroll={() => runDraw(players)}
